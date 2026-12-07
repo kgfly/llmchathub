@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "LLM Chat Hub",
+  "version": "0.1.0",
+  "description": "Open-source hub for ChatGPT, Claude, Gemini, DeepSeek, Qwen, Mistral and more — grouped by country.",
+  "minimum_chrome_version": "111",
+  "icons": {
+    "16": "assets/icon16.png",
+    "32": "assets/icon32.png",
+    "48": "assets/icon48.png",
+    "128": "assets/icon128.png"
+  },
+  "action": {
+    "default_title": "Open LLM Chat Hub",
+    "default_icon": {
+      "16": "assets/icon16.png",
+      "32": "assets/icon32.png",
+      "48": "assets/icon48.png",
+      "128": "assets/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "scripting", "declarativeNetRequest"],
+  "host_permissions": ["<all_urls>"]
+}

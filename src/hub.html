@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LLM Chat Hub</title>
+    <link rel="stylesheet" href="hub.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <aside class="sidebar" id="sidebar">
+        <header class="brand">
+          <img class="brand-logo" src="../assets/logo.svg" alt="" width="32" height="32" />
+          <div class="brand-text">
+            <strong>LLM Chat Hub</strong>
+            <span>One place. Every AI.</span>
+          </div>
+          <button class="icon-button" id="collapse-sidebar" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">‹</button>
+        </header>
+
+        <div class="sidebar-scroll">
+          <label class="search">
+            <span aria-hidden="true">⌕</span>
+            <input id="search" type="search" placeholder="Search AI, company or country" autocomplete="off" />
+          </label>
+
+          <nav class="platform-list" id="platform-list" aria-label="AI platforms grouped by country"></nav>
+
+          <section class="spaces" aria-labelledby="spaces-title">
+            <div class="section-title">
+              <span id="spaces-title">Spaces</span>
+              <button class="text-button" id="save-space" type="button">Save current</button>
+            </div>
+            <div class="space-list" id="space-list"></div>
+          </section>
+        </div>
+
+        <footer class="sidebar-footer">
+          <button class="secondary-button wide" id="add-platform" type="button">+ Add custom platform</button>
+          <div class="footer-links">
+            <button class="text-button" id="theme-toggle" type="button">Theme: auto</button>
+            <a href="https://github.com/kgfly/llmchathub" target="_blank" rel="noreferrer">Source</a>
+          </div>
+        </footer>
+      </aside>
+
+      <main class="main">
+        <header class="toolbar">
+          <button class="icon-button hidden" id="show-sidebar" type="button" title="Show sidebar" aria-label="Show sidebar">›</button>
+          <div class="toolbar-title">
+            <strong id="workspace-title">Workspace</strong>
+            <span id="workspace-subtitle">0 platforms open</span>
+          </div>
+          <div class="toolbar-actions">
+            <button class="secondary-button" id="open-all" type="button">Open all in tabs</button>
+            <button class="secondary-button" id="close-all" type="button">Close all</button>
+          </div>
+        </header>
+
+        <section class="workspace" id="workspace">
+          <div class="empty-state" id="empty-state">
+            <img src="../assets/logo.svg" alt="" width="72" height="72" />
+            <h1>Pick AIs by country</h1>
+            <p>
+              Choose platforms from the sidebar. They open side by side, grouped by the country
+              where each company is based.
+            </p>
+            <div class="country-hints">
+              <span>🇨🇳 China</span>
+              <span>🇫🇷 France</span>
+              <span>🇯🇵 Japan</span>
+              <span>🇰🇷 South Korea</span>
+              <span>🇺🇸 United States</span>
+            </div>
+          </div>
+          <div class="columns" id="columns"></div>
+        </section>
+
+        <footer class="composer">
+          <div class="composer-target">
+            <label for="target">Send to</label>
+            <select id="target">
+              <option value="all">All open platforms</option>
+            </select>
+          </div>
+          <div class="composer-input">
+            <textarea
+              id="prompt"
+              rows="1"
+              placeholder="Ask every open AI the same question… (Ctrl/⌘ + Enter to send)"
+            ></textarea>
+            <div class="composer-actions">
+              <button class="secondary-button" id="fill" type="button" title="Put the prompt into each platform without sending">Fill</button>
+              <button class="primary-button" id="send" type="button">Send</button>
+            </div>
+          </div>
+          <p class="composer-hint">
+            Best effort: platforms work best once you are signed in, and some sites may refuse to be embedded.
+          </p>
+        </footer>
+      </main>
+    </div>
+
+    <dialog id="space-dialog">
+      <form id="space-form">
+        <h2>Save space</h2>
+        <p class="dialog-hint">A space remembers which platforms you have open.</p>
+        <label>Name<input id="space-name" required maxlength="60" placeholder="Writing, Research, …" /></label>
+        <div class="dialog-actions">
+          <button class="secondary-button" id="space-cancel" type="button">Cancel</button>
+          <button class="primary-button" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="platform-dialog">
+      <form id="platform-form">
+        <h2>Add custom platform</h2>
+        <label>Name<input id="platform-name" required maxlength="60" placeholder="My AI" /></label>
+        <label>URL<input id="platform-url" required placeholder="https://example.com/chat" /></label>
+        <label>Company<input id="platform-vendor" maxlength="60" placeholder="Company name" /></label>
+        <label>Country<input id="platform-country" list="country-options" placeholder="United States" /></label>
+        <datalist id="country-options"></datalist>
+        <p class="dialog-hint">Custom platforms are embedded the same way as built-in ones. Only add sites you trust.</p>
+        <div class="dialog-actions">
+          <button class="secondary-button" id="platform-cancel" type="button">Cancel</button>
+          <button class="primary-button" type="submit">Add</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="hub.js"></script>
+  </body>
+</html>
