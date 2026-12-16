@@ -33,8 +33,8 @@ The unpacked extension does not need `npm install`: there are no dependencies.
 npm run build
 ```
 
-This runs [`scripts/build.mjs`](../scripts/build.mjs) and writes
-`dist/llmchathub-<version>.zip` containing only the runtime files:
+This runs [`scripts/build.mjs`](../scripts/build.mjs) and writes the clean runtime tree to
+`dist/`:
 
 ```
 manifest.json
@@ -42,12 +42,21 @@ assets/icon16.png assets/icon32.png assets/icon48.png assets/icon128.png assets/
 src/background.js src/content.js src/hub.html src/hub.css src/hub.js src/platforms.js
 ```
 
-The script uses Node's built-in `zlib` and a tiny ZIP writer, so no archive tool is
-required. It removes older `dist/*.zip` files first.
+The repository root stays loadable directly for development; `dist/` is what gets
+validated and packaged.
+
+```bash
+npm run validate                # check dist/: MV3 manifest, version match, files, icons
+npm run package                 # build dist/ and create release/llmchathub-<version>.zip
+npm run check                   # build + validate, the same gate CI runs
+```
+
+The packaging script uses Node's built-in `zlib` and a tiny deterministic ZIP writer, so
+no archive tool or runtime dependency is required.
 
 To install the packaged archive:
 
-1. Extract the zip to a folder.
+1. Extract `release/llmchathub-<version>.zip` to a folder.
 2. Load that folder with **Load unpacked** as above.
 
 ### Firefox
@@ -63,9 +72,13 @@ these changes in a separate manifest variant so the Chrome package stays untouch
 
 ### Versioning
 
-The version lives in `manifest.json`. `package.json` also carries it for convenience.
-Update both when releasing; the build script names the archive from `manifest.json`.
-Bump `minimum_chrome_version` if you start using newer web-platform features.
+`manifest.json` and `package.json` must carry the same version; `npm run validate`
+enforces this. Release automation derives the version from the release tag and writes it
+into both files during the build (`scripts/set-version.mjs`), so a manual **Release**
+dispatch does not require a matching checked-in version. To keep local builds and
+nightlies aligned with the next release, update both files anyway. The build script names
+the archive from `package.json`. Bump `minimum_chrome_version` if you start using newer
+web-platform features.
 
 ## Project layout
 
@@ -78,9 +91,15 @@ Bump `minimum_chrome_version` if you start using newer web-platform features.
 | `src/hub.js` | Application logic: catalog rendering, spaces, columns, composer. |
 | `src/content.js` | Frame bridge injected into platform pages; fills and submits prompts. |
 | `src/background.js` | Registers the bridge on platform origins and deletes framing headers. |
-| `scripts/build.mjs` | Dependency-free ZIP packager. |
+| `scripts/build.mjs` | Copies the runtime files into `dist/` and writes `dist/llmchathub-<version>.zip`. |
+| `scripts/validate.mjs` | Validates the built MV3 extension in `dist/`. |
+| `scripts/package.mjs` | Packs `dist/` into `release/llmchathub-<version>.zip`. |
+| `scripts/set-version.mjs` | Writes a release version into `package.json` and `manifest.json`. |
+| `scripts/lib/` | Dependency-free ZIP writer and file helpers. |
 | `assets/` | Logo (SVG) and extension icons (PNG). |
-| `dist/` | Generated archives (git-ignored). |
+| `dist/` | Generated loadable extension tree and local zip (git-ignored). |
+| `release/` | Generated release zips (git-ignored). |
+| `.github/workflows/` | PR, shared package, nightly and release workflows. |
 
 ## How it works
 
@@ -290,15 +309,34 @@ environment-dependent). Before a release, check:
 6. Add a custom platform with a new country; it appears in the correct group and its URL
    loads. Remove it again.
 7. Toggle theme and collapse/expand the sidebar; reload the hub and confirm persistence.
-8. Run `npm run build`, extract the zip, load it, and repeat steps 1–3.
+8. Run `npm run package`, extract `release/llmchathub-<version>.zip`, load it, and repeat
+   steps 1–3.
+
+## CI and releases
+
+- **PR** (`.github/workflows/pr.yml`) runs on pull requests and pushes to `main`:
+  builds and validates the extension on Linux, macOS and Windows, then packages the zip.
+- **Package** (`.github/workflows/package.yml`) is the reusable workflow shared by
+  nightly and release builds.
+- **Nightly** (`.github/workflows/nightly.yml`) runs daily at 09:00 UTC (and manually).
+  It builds only if `main` moved since the last nightly, publishes
+  `nightly-YYYYMMDD` as a pre-release with `llmchathub-nightly-YYYYMMDD.zip` and
+  `SHA256SUMS.txt`, and keeps the 3 most recent nightlies.
+- **Release** (`.github/workflows/release.yml`) runs when a `vX.Y.Z` tag is pushed or
+  dispatched manually. It takes the version from the tag, writes it into `package.json`
+  and `manifest.json` for the build, publishes `llmchathub-<version>.zip` plus
+  `SHA256SUMS.txt`, and records GitHub build provenance. A manual run can create the tag
+  when it does not exist yet; the tag is created only after the build passes.
 
 ## Release checklist
 
-1. Update `version` in `manifest.json` and `package.json`.
+1. Update `version` in `manifest.json` and `package.json` (optional for a manual Release
+   dispatch, which derives the version from the tag).
 2. Update the README if the catalog changed.
-3. Run `npm run build` and verify `unzip -l dist/llmchathub-<version>.zip`.
+3. Run `npm run check` and `npm run package -- --skip-build`.
 4. Load the extracted archive as an unpacked extension and run the smoke checklist.
-5. Tag the release and attach the zip.
+5. Push a `vX.Y.Z` tag or run the **Release** workflow manually. Verify the published
+   asset with `gh attestation verify llmchathub-<version>.zip -R kgfly/llmchathub`.
 
 ## License
 

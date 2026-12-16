@@ -1,0 +1,60 @@
+name: PR
+
+# Pull-request gate: build, validate the unpacked MV3 extension, and package
+# the release zip. Once branch protection requires these checks, a red run
+# blocks the merge.
+
+on:
+  pull_request:
+    branches: [main]
+  # Also run on pushes to main so the checks have a baseline history and show
+  # up in the branch-protection status-check picker.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to the same PR cancels the previous, still-running check.
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build extension
+        run: npm run build
+
+      # The build must be a valid unpacked MV3 extension: manifest checks,
+      # referenced files and icon signatures.
+      - name: Validate built extension
+        run: npm run validate
+
+      - name: Package extension zip (Linux only)
+        if: runner.os == 'Linux'
+        run: npm run package -- --skip-build
+
+      - name: Upload extension zip
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v6
+        with:
+          name: extension-zip
+          path: release/*.zip
+          if-no-files-found: error

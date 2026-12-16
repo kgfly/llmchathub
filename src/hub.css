@@ -13,7 +13,6 @@
   --warn: #d97706;
   --shadow: 0 12px 32px rgb(16 24 40 / 14%);
   --sidebar-width: 300px;
-  --column-min: 300px;
   color-scheme: light;
 }
 
@@ -277,6 +276,10 @@ button {
 }
 
 .platform-main:focus-visible,
+.pane-tab-main:focus-visible,
+.pane-add-tab:focus-visible,
+.pane-tab-close:focus-visible,
+.tab-option:focus-visible,
 .icon-button:focus-visible,
 .secondary-button:focus-visible,
 .primary-button:focus-visible,
@@ -606,30 +609,31 @@ button {
   position: relative;
   flex: 1;
   min-height: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
   background: var(--bg);
 }
 
 .columns {
   display: flex;
+  width: 100%;
   height: 100%;
   min-height: 0;
-  width: max-content;
-  min-width: 100%;
+  min-width: 0;
 }
 
 .column {
   position: relative;
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 0;
   flex-direction: column;
-  width: 420px;
-  min-width: var(--column-min);
-  max-width: 90vw;
+  min-width: 0;
   height: 100%;
   background: var(--panel);
   border-right: 1px solid var(--border);
+}
+
+.column:last-child {
+  border-right: 0;
 }
 
 .column.flash {
@@ -650,52 +654,129 @@ button {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 7px;
-  height: 40px;
-  padding: 0 7px 0 10px;
+  gap: 4px;
+  height: 38px;
+  min-width: 0;
+  padding: 0 4px;
   background: var(--panel-2);
   border-bottom: 1px solid var(--border);
 }
 
-.column-avatar {
+.pane-tabs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pane-tab {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 190px;
+  height: 28px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+
+.pane-tab:hover {
+  background: color-mix(in srgb, var(--panel-3) 55%, transparent);
+}
+
+.pane-tab.is-active {
+  background: var(--panel);
+  border-color: var(--border);
+}
+
+.pane-tab-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 3px 0 5px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 7px 0 0 7px;
+}
+
+.tab-avatar {
   display: grid;
   flex: none;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
   color: #fff;
-  font-size: 8.5px;
+  font-size: 6.5px;
   font-weight: 750;
   background: var(--brand, #64748b);
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
-.column-title {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.15;
-}
-
-.column-name {
+.tab-name {
   overflow: hidden;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.column-vendor {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pane-tab .status-dot {
+  width: 6px;
+  height: 6px;
+  margin-left: 0;
 }
 
-.column-flag {
+.pane-tab-close {
+  display: grid;
   flex: none;
-  font-size: 13px;
+  place-items: center;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 11px;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+}
+
+.pane-tab-close:hover {
+  color: var(--danger);
+  background: var(--panel-3);
+}
+
+.pane-add-tab {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 15px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+
+.pane-add-tab:hover {
+  color: var(--text);
+  background: var(--panel-3);
+}
+
+.column-body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 
 .status-dot {
@@ -729,6 +810,7 @@ button {
 
 .column-actions {
   display: flex;
+  flex: none;
   gap: 1px;
   margin-left: auto;
 }
@@ -758,25 +840,11 @@ button {
 .column iframe {
   flex: 1;
   width: 100%;
+  min-width: 0;
+  height: 100%;
   min-height: 0;
   background: #fff;
   border: 0;
-}
-
-.column-resizer {
-  position: absolute;
-  z-index: 4;
-  top: 0;
-  right: -3px;
-  width: 6px;
-  height: 100%;
-  cursor: col-resize;
-  touch-action: none;
-}
-
-.column-resizer:hover,
-.column-resizer.dragging {
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 .empty-state {
@@ -960,6 +1028,70 @@ dialog input:focus {
   justify-content: flex-end;
   gap: 7px;
   margin-top: 3px;
+}
+
+.tab-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  max-height: min(600px, calc(100vh - 48px));
+  padding: 18px;
+}
+
+dialog .tab-search {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.tab-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+}
+
+.tab-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  max-height: 340px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.tab-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 7px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+
+.tab-option:hover {
+  background: var(--panel-2);
+}
+
+.tab-option-flag {
+  margin-left: auto;
+  font-size: 14px;
 }
 
 .toast {

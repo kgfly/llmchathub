@@ -1,10 +1,8 @@
 import { COUNTRIES, PLATFORMS } from './platforms.js';
 
 const STORAGE_KEY = 'hubState';
-const DEFAULT_COLUMN_WIDTH = 420;
-const MIN_COLUMN_WIDTH = 300;
-const MAX_COLUMN_WIDTH = 1200;
 const THEME_ORDER = ['auto', 'light', 'dark'];
+const DEFAULT_SELECTED = ['chatgpt', 'deepseek', 'mistral'];
 
 const COUNTRY_ALIASES = {
   us: 'US',
@@ -28,11 +26,10 @@ const COUNTRY_ALIASES = {
 
 const DEFAULT_STATE = {
   theme: 'auto',
-  sidebarCollapsed: false,
-  selected: ['chatgpt', 'deepseek', 'mistral'],
+  sidebarCollapsed: true,
+  panes: [],
   customPlatforms: [],
   spaces: [],
-  widths: {},
 };
 
 const elements = {
@@ -56,6 +53,7 @@ const elements = {
   target: document.getElementById('target'),
   prompt: document.getElementById('prompt'),
   fill: document.getElementById('fill'),
+  newChat: document.getElementById('new-chat'),
   send: document.getElementById('send'),
   spaceDialog: document.getElementById('space-dialog'),
   spaceForm: document.getElementById('space-form'),
@@ -69,6 +67,10 @@ const elements = {
   platformCountry: document.getElementById('platform-country'),
   platformCancel: document.getElementById('platform-cancel'),
   countryOptions: document.getElementById('country-options'),
+  tabDialog: document.getElementById('tab-dialog'),
+  tabSearch: document.getElementById('tab-search'),
+  tabOptions: document.getElementById('tab-options'),
+  tabCancel: document.getElementById('tab-cancel'),
   toast: document.getElementById('toast'),
 };
 
@@ -107,15 +109,26 @@ async function loadState() {
     stored = {};
   }
   const raw = stored?.[STORAGE_KEY] ?? {};
+  const hasPanes = Array.isArray(raw.panes);
+  const selected = Array.isArray(raw.selected) ? raw.selected : [...DEFAULT_SELECTED];
   state = {
-    ...DEFAULT_STATE,
-    ...raw,
     theme: THEME_ORDER.includes(raw.theme) ? raw.theme : DEFAULT_STATE.theme,
-    selected: Array.isArray(raw.selected) ? raw.selected : [...DEFAULT_STATE.selected],
+    // Existing installs migrate from the old one-platform-per-column layout;
+    // fold the sidebar by default for both new and migrated state.
+    sidebarCollapsed: hasPanes ? raw.sidebarCollapsed !== false : true,
+    panes: hasPanes ? raw.panes : selected.map((id) => createPaneRecord(id)),
     customPlatforms: Array.isArray(raw.customPlatforms) ? raw.customPlatforms : [],
     spaces: Array.isArray(raw.spaces) ? raw.spaces : [],
-    widths: raw.widths && typeof raw.widths === 'object' ? raw.widths : {},
   };
+}
+
+function makeId(prefix) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function createPaneRecord(platformId) {
+  const tab = { id: makeId('tab'), platformId };
+  return { id: makeId('pane'), tabs: [tab], activeTabId: tab.id };
 }
 
 function persist() {
@@ -140,7 +153,33 @@ function rebuildCatalog() {
   state.customPlatforms = validCustom;
   catalog = [...PLATFORMS, ...validCustom];
   catalogById = new Map(catalog.map((platform) => [platform.id, platform]));
-  state.selected = [...new Set(state.selected)].filter((id) => catalogById.has(id));
+  state.panes = normalizePanes(state.panes);
+}
+
+function normalizePanes(panes) {
+  const usedTabs = new Set();
+  const usedPanes = new Set();
+  const result = [];
+  for (const pane of Array.isArray(panes) ? panes : []) {
+    if (!pane || !Array.isArray(pane.tabs)) continue;
+    const tabs = [];
+    for (const tab of pane.tabs) {
+      if (!tab || !catalogById.has(tab.platformId)) continue;
+      const id =
+        typeof tab.id === 'string' && tab.id && !usedTabs.has(tab.id) ? tab.id : makeId('tab');
+      usedTabs.add(id);
+      tabs.push({ id, platformId: tab.platformId });
+    }
+    if (!tabs.length) continue;
+    const id =
+      typeof pane.id === 'string' && pane.id && !usedPanes.has(pane.id) ? pane.id : makeId('pane');
+    usedPanes.add(id);
+    const activeTabId = tabs.some((tab) => tab.id === pane.activeTabId)
+      ? pane.activeTabId
+      : tabs[0].id;
+    result.push({ id, tabs, activeTabId });
+  }
+  return result;
 }
 
 async function notifyBackground() {
@@ -265,7 +304,7 @@ function createCountryGroup(group) {
 }
 
 function createPlatformRow(platform) {
-  const isOpen = state.selected.includes(platform.id);
+  const isOpen = tabsForPlatform(platform.id).length > 0;
   const row = document.createElement('div');
   row.className = `platform-row${isOpen ? ' is-open' : ''}`;
 
@@ -386,19 +425,58 @@ function renderSpaces() {
 
 function loadSpace(space) {
   const ids = (space.platformIds || []).filter((id) => catalogById.has(id));
-  state.selected = [...new Set(ids)];
+  state.panes = [...new Set(ids)].map((id) => createPaneRecord(id));
   renderWorkspace();
   renderSidebar();
   renderTargets();
-  updateChrome();
   persist();
   showToast(`Loaded “${space.name}”.`);
 }
 
 // ── Workspace ──────────────────────────────────────────────────────────────
 
+function allTabs() {
+  const result = [];
+  state.panes.forEach((pane, paneIndex) => {
+    pane.tabs.forEach((tab, tabIndex) => {
+      const platform = catalogById.get(tab.platformId);
+      if (platform) result.push({ pane, paneIndex, tab, tabIndex, platform });
+    });
+  });
+  return result;
+}
+
+function findPane(paneId) {
+  return state.panes.find((pane) => pane.id === paneId) || null;
+}
+
+function findTab(tabId) {
+  return allTabs().find((item) => item.tab.id === tabId) || null;
+}
+
+function tabsForPlatform(platformId) {
+  return allTabs().filter((item) => item.platform.id === platformId);
+}
+
+function openPlatformIds() {
+  return [...new Set(allTabs().map((item) => item.platform.id))];
+}
+
+function paneElement(paneId) {
+  return elements.columns.querySelector(`[data-pane-id="${CSS.escape(paneId)}"]`);
+}
+
+function iframeForTab(tabId) {
+  return elements.columns.querySelector(`iframe.pane-frame[data-tab-id="${CSS.escape(tabId)}"]`);
+}
+
+function activeTabForPane(pane) {
+  if (!pane) return null;
+  return pane.tabs.find((tab) => tab.id === pane.activeTabId) || pane.tabs[0] || null;
+}
+
 function togglePlatform(id) {
-  if (state.selected.includes(id)) closePlatform(id);
+  if (tabsForPlatform(id).length) closePlatform(id);
   else openPlatform(id);
 }
 
@@ -406,17 +484,20 @@ function openPlatform(id) {
   const platform = catalogById.get(id);
   if (!platform) return;
 
-  if (state.selected.includes(id)) {
-    focusColumn(id);
+  const existing = tabsForPlatform(id)[0];
+  if (existing) {
+    activateTab(existing.pane.id, existing.tab.id);
+    focusPane(existing.pane.id);
     return;
   }
 
-  state.selected.push(id);
-  elements.columns.append(createColumn(platform));
+  const pane = createPaneRecord(platform.id);
+  state.panes.push(pane);
+  elements.columns.append(createPaneElement(pane));
   updateChrome();
   renderTargets();
   persist();
-  requestAnimationFrame(() => focusColumn(id));
+  requestAnimationFrame(() => focusPane(pane.id));
 }
 
 function hostnameOf(url) {
@@ -428,103 +509,289 @@ function hostnameOf(url) {
 }
 
 function closePlatform(id) {
-  bridgeReady.delete(id);
-  bridgeRetried.delete(id);
-  state.selected = state.selected.filter((candidate) => candidate !== id);
-  columnElement(id)?.remove();
-  delete state.widths[id];
-  updateChrome();
-  renderTargets();
-  persist();
+  for (const { pane, tab } of tabsForPlatform(id)) {
+    closeTab(pane.id, tab.id);
+  }
 }
 
 function renderWorkspace() {
   elements.columns.replaceChildren();
-  for (const id of state.selected) {
-    const platform = catalogById.get(id);
-    if (platform) elements.columns.append(createColumn(platform));
+  bridgeReady.clear();
+  bridgeRetried.clear();
+  for (const pane of state.panes) {
+    elements.columns.append(createPaneElement(pane));
   }
   updateChrome();
 }
 
-function createColumn(platform) {
+function createPaneElement(pane) {
   const column = document.createElement('section');
   column.className = 'column';
-  column.dataset.platformId = platform.id;
-  column.style.width = `${clampWidth(state.widths[platform.id] || DEFAULT_COLUMN_WIDTH)}px`;
+  column.dataset.paneId = pane.id;
 
   const header = document.createElement('header');
   header.className = 'column-header';
 
+  const tabs = document.createElement('div');
+  tabs.className = 'pane-tabs';
+  tabs.setAttribute('role', 'tablist');
+
+  for (const tab of pane.tabs) {
+    const platform = catalogById.get(tab.platformId);
+    if (!platform) continue;
+    tabs.append(createTabElement(pane, tab, platform));
+  }
+
+  const addTab = document.createElement('button');
+  addTab.type = 'button';
+  addTab.className = 'pane-add-tab';
+  addTab.title = 'Add a platform tab to this pane';
+  addTab.setAttribute('aria-label', 'Add tab to pane');
+  addTab.textContent = '+';
+  addTab.addEventListener('click', () => openTabDialog(pane.id));
+  tabs.append(addTab);
+
+  const actions = document.createElement('div');
+  actions.className = 'column-actions';
+
+  const reload = makeColumnAction('↻', 'Reload', () => {
+    const tab = activeTabForPane(pane);
+    if (!tab) return;
+    const platform = catalogById.get(tab.platformId);
+    const iframe = iframeForTab(tab.id);
+    if (!platform || !iframe) return;
+    bridgeReady.delete(tab.id);
+    bridgeRetried.delete(tab.id);
+    setTabStatus(tab.id, 'loading', 'Reloading…');
+    iframe.src = platform.url;
+  });
+  const external = makeColumnAction('↗', 'Open in a new tab', () => {
+    const tab = activeTabForPane(pane);
+    const platform = tab && catalogById.get(tab.platformId);
+    if (platform) openInTab(platform.url);
+  });
+  actions.append(reload, external);
+
+  header.append(tabs, actions);
+
+  const body = document.createElement('div');
+  body.className = 'column-body';
+  for (const tab of pane.tabs) {
+    const platform = catalogById.get(tab.platformId);
+    if (!platform) continue;
+    body.append(createTabFrame(tab, platform));
+  }
+
+  column.append(header, body);
+  syncPaneSelection(pane, column);
+  return column;
+}
+
+function createTabElement(pane, tab, platform) {
+  const item = document.createElement('div');
+  item.className = 'pane-tab';
+  item.dataset.tabId = tab.id;
+
+  const main = document.createElement('button');
+  main.type = 'button';
+  main.className = 'pane-tab-main';
+  main.setAttribute('role', 'tab');
+  main.title = `${platform.name}${platform.vendor ? ` — ${platform.vendor}` : ''}`;
+  main.addEventListener('click', () => activateTab(pane.id, tab.id));
+
   const avatar = document.createElement('span');
-  avatar.className = 'column-avatar';
+  avatar.className = 'tab-avatar';
   avatar.style.setProperty('--brand', platform.color || '#64748b');
   avatar.textContent = initials(platform.name);
 
-  const title = document.createElement('span');
-  title.className = 'column-title';
-
   const name = document.createElement('span');
-  name.className = 'column-name';
+  name.className = 'tab-name';
   name.textContent = platform.name;
-
-  const vendor = document.createElement('span');
-  vendor.className = 'column-vendor';
-  vendor.textContent = platform.vendor || '';
-
-  title.append(name, vendor);
-
-  const flag = document.createElement('span');
-  flag.className = 'column-flag';
-  flag.title = countryFor(platform).name;
-  flag.textContent = countryFlag(countryFor(platform));
 
   const status = document.createElement('span');
   status.className = 'status-dot';
   status.dataset.status = 'loading';
   status.title = 'Loading…';
 
-  const actions = document.createElement('div');
-  actions.className = 'column-actions';
+  main.append(avatar, name, status);
 
-  const reload = makeColumnAction('↻', 'Reload', () => {
-    const iframe = column.querySelector('iframe');
-    if (iframe) {
-      setColumnStatus(platform.id, 'loading', 'Reloading…');
-      iframe.src = platform.url;
-    }
-  });
-  const external = makeColumnAction('↗', 'Open in a new tab', () => openInTab(platform.url));
-  const close = makeColumnAction('×', 'Close', () => {
-    closePlatform(platform.id);
-    renderSidebar();
-  });
-  close.classList.add('close');
-  actions.append(reload, external, close);
-
-  header.append(avatar, title, flag, status, actions);
-
-  const iframe = document.createElement('iframe');
-  iframe.src = platform.url;
-  iframe.title = `${platform.name} — ${platform.vendor}`;
-  iframe.allow = 'clipboard-read; clipboard-write; microphone; camera; fullscreen';
-  iframe.referrerPolicy = 'no-referrer-when-downgrade';
-  iframe.addEventListener('load', () => {
-    bundleBridge(platform.id, iframe, platform.url);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'pane-tab-close';
+  close.title = `Close ${platform.name}`;
+  close.setAttribute('aria-label', `Close ${platform.name}`);
+  close.textContent = '×';
+  close.addEventListener('click', (event) => {
+    event.stopPropagation();
+    closeTab(pane.id, tab.id);
   });
 
-  const resizer = document.createElement('div');
-  resizer.className = 'column-resizer';
-  resizer.title = 'Drag to resize';
-  resizer.addEventListener('pointerdown', (event) => startResize(event, column, platform.id));
-
-  column.append(header, iframe, resizer);
-  return column;
+  item.append(main, close);
+  return item;
 }
 
-function handshakeBridge(id, iframe, url) {
-  bridgeReady.delete(id);
-  setColumnStatus(id, 'ready', 'Loaded');
+function createTabFrame(tab, platform) {
+  const iframe = document.createElement('iframe');
+  iframe.className = 'pane-frame';
+  iframe.dataset.tabId = tab.id;
+  iframe.src = platform.url;
+  iframe.title = `${platform.name} — ${platform.vendor || ''}`;
+  iframe.allow = 'clipboard-read; clipboard-write; microphone; camera; fullscreen';
+  iframe.referrerPolicy = 'no-referrer-when-downgrade';
+  iframe.addEventListener('load', () => handshakeBridge(tab.id, iframe, platform.url));
+  return iframe;
+}
+
+function syncPaneSelection(pane, column = paneElement(pane.id)) {
+  if (!column) return;
+  const activeId = pane.tabs.some((tab) => tab.id === pane.activeTabId)
+    ? pane.activeTabId
+    : pane.tabs[0]?.id;
+  if (activeId && pane.activeTabId !== activeId) pane.activeTabId = activeId;
+
+  for (const tabElement of column.querySelectorAll('.pane-tab')) {
+    const active = tabElement.dataset.tabId === activeId;
+    tabElement.classList.toggle('is-active', active);
+    tabElement.querySelector('.pane-tab-main')?.setAttribute('aria-selected', String(active));
+  }
+  for (const frame of column.querySelectorAll('iframe.pane-frame')) {
+    frame.classList.toggle('hidden', frame.dataset.tabId !== activeId);
+  }
+}
+
+function activateTab(paneId, tabId) {
+  const pane = findPane(paneId);
+  if (!pane || !pane.tabs.some((tab) => tab.id === tabId)) return;
+  if (pane.activeTabId === tabId) return;
+  pane.activeTabId = tabId;
+  syncPaneSelection(pane);
+  persist();
+}
+
+function addPlatformToPane(paneId, platformId) {
+  const pane = findPane(paneId);
+  const platform = catalogById.get(platformId);
+  if (!pane || !platform) return;
+
+  const tab = { id: makeId('tab'), platformId };
+  pane.tabs.push(tab);
+  pane.activeTabId = tab.id;
+
+  const column = paneElement(paneId);
+  if (column) {
+    const tabs = column.querySelector('.pane-tabs');
+    const addButton = tabs?.querySelector('.pane-add-tab');
+    const tabElement = createTabElement(pane, tab, platform);
+    if (tabs && addButton) tabs.insertBefore(tabElement, addButton);
+    else tabs?.append(tabElement);
+    column.querySelector('.column-body')?.append(createTabFrame(tab, platform));
+    syncPaneSelection(pane, column);
+  }
+
+  updateChrome();
+  renderTargets();
+  persist();
+  requestAnimationFrame(() => focusPane(pane.id));
+}
+
+function closeTab(paneId, tabId) {
+  const pane = findPane(paneId);
+  if (!pane) return;
+  const index = pane.tabs.findIndex((tab) => tab.id === tabId);
+  if (index < 0) return;
+
+  bridgeReady.delete(tabId);
+  bridgeRetried.delete(tabId);
+  pane.tabs.splice(index, 1);
+
+  const column = paneElement(paneId);
+  column
+    ?.querySelector(`.pane-tab[data-tab-id="${CSS.escape(tabId)}"]`)
+    ?.remove();
+  iframeForTab(tabId)?.remove();
+
+  if (!pane.tabs.length) {
+    state.panes = state.panes.filter((candidate) => candidate.id !== paneId);
+    column?.remove();
+  } else if (pane.activeTabId === tabId) {
+    pane.activeTabId = pane.tabs[Math.min(index, pane.tabs.length - 1)].id;
+    syncPaneSelection(pane, column);
+  }
+
+  updateChrome();
+  renderTargets();
+  renderSidebar();
+  persist();
+}
+
+let tabDialogPaneId = null;
+
+function openTabDialog(paneId) {
+  tabDialogPaneId = paneId;
+  elements.tabSearch.value = '';
+  renderTabOptions('');
+  elements.tabDialog.showModal();
+  elements.tabSearch.focus();
+}
+
+function renderTabOptions(query) {
+  const needle = query.trim().toLowerCase();
+  elements.tabOptions.replaceChildren();
+
+  const matches = catalog.filter((platform) => {
+    if (!needle) return true;
+    const country = countryFor(platform);
+    return [platform.name, platform.vendor, country.name, country.code]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(needle);
+  });
+
+  if (!matches.length) {
+    const empty = document.createElement('p');
+    empty.className = 'list-empty';
+    empty.textContent = 'No platform matches that search.';
+    elements.tabOptions.append(empty);
+    return;
+  }
+
+  for (const platform of matches) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'tab-option';
+    option.addEventListener('click', () => {
+      if (tabDialogPaneId) addPlatformToPane(tabDialogPaneId, platform.id);
+      elements.tabDialog.close();
+    });
+
+    const avatar = document.createElement('span');
+    avatar.className = 'platform-avatar';
+    avatar.style.setProperty('--brand', platform.color || '#64748b');
+    avatar.textContent = initials(platform.name);
+
+    const meta = document.createElement('span');
+    meta.className = 'platform-meta';
+    const name = document.createElement('span');
+    name.className = 'platform-name';
+    name.textContent = platform.name;
+    const vendor = document.createElement('span');
+    vendor.className = 'platform-vendor';
+    vendor.textContent = platform.vendor || hostnameOf(platform.url);
+    meta.append(name, vendor);
+
+    const flag = document.createElement('span');
+    flag.className = 'tab-option-flag';
+    flag.textContent = countryFlag(countryFor(platform));
+
+    option.append(avatar, meta, flag);
+    elements.tabOptions.append(option);
+  }
+}
+
+function handshakeBridge(tabId, iframe, url) {
+  bridgeReady.delete(tabId);
+  setTabStatus(tabId, 'ready', 'Loaded');
 
   const ping = () => {
     try {
@@ -536,16 +803,16 @@ function handshakeBridge(id, iframe, url) {
   ping();
   setTimeout(ping, 700);
 
-  // A column created right after a new platform origin was registered can miss
+  // A tab created right after a new platform origin was registered can miss
   // the dynamically injected bridge. Reload it once; the registration is in
   // place by then, so the retry always gets the script.
   setTimeout(() => {
-    if (bridgeReady.has(id) || !iframe.isConnected) return;
-    if (bridgeRetried.has(id)) {
-      setColumnStatus(id, 'error', 'No answer from the prompt bridge. Reload the column to try again.');
+    if (bridgeReady.has(tabId) || !iframe.isConnected) return;
+    if (bridgeRetried.has(tabId)) {
+      setTabStatus(tabId, 'error', 'No answer from the prompt bridge. Reload the tab to try again.');
       return;
     }
-    bridgeRetried.add(id);
+    bridgeRetried.add(tabId);
     iframe.src = url;
   }, 2500);
 }
@@ -561,55 +828,16 @@ function makeColumnAction(label, title, handler) {
   return button;
 }
 
-function columnElement(id) {
-  return elements.columns.querySelector(`[data-platform-id="${CSS.escape(id)}"]`);
-}
-
-function clampWidth(width) {
-  const value = Number(width);
-  if (!Number.isFinite(value)) return DEFAULT_COLUMN_WIDTH;
-  return Math.min(Math.max(value, MIN_COLUMN_WIDTH), MAX_COLUMN_WIDTH);
-}
-
-function startResize(event, column, platformId) {
-  event.preventDefault();
-  const resizer = event.currentTarget;
-  const startX = event.clientX;
-  const startWidth = column.getBoundingClientRect().width;
-  resizer.classList.add('dragging');
-  resizer.setPointerCapture?.(event.pointerId);
-
-  const onMove = (moveEvent) => {
-    const width = clampWidth(startWidth + moveEvent.clientX - startX);
-    column.style.width = `${Math.round(width)}px`;
-  };
-
-  const onEnd = () => {
-    resizer.classList.remove('dragging');
-    resizer.removeEventListener('pointermove', onMove);
-    resizer.removeEventListener('pointerup', onEnd);
-    resizer.removeEventListener('pointercancel', onEnd);
-    state.widths[platformId] = Math.round(column.getBoundingClientRect().width);
-    persist();
-  };
-
-  resizer.addEventListener('pointermove', onMove);
-  resizer.addEventListener('pointerup', onEnd);
-  resizer.addEventListener('pointercancel', onEnd);
-}
-
-function focusColumn(id) {
-  const column = columnElement(id);
+function focusPane(paneId) {
+  const column = paneElement(paneId);
   if (!column) return;
-  column.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
   column.classList.remove('flash');
   requestAnimationFrame(() => column.classList.add('flash'));
 }
 
-function setColumnStatus(id, status, detail) {
-  const column = columnElement(id);
-  if (!column) return;
-  const dot = column.querySelector('.status-dot');
+function setTabStatus(tabId, status, detail) {
+  const tab = elements.columns.querySelector(`.pane-tab[data-tab-id="${CSS.escape(tabId)}"]`);
+  const dot = tab?.querySelector('.status-dot');
   if (!dot) return;
   dot.dataset.status = status;
   dot.title = detail || status;
@@ -620,8 +848,10 @@ function openInTab(url) {
 }
 
 function closeAllPlatforms() {
-  if (!state.selected.length) return;
-  state.selected = [];
+  if (!allTabs().length) return;
+  state.panes = [];
+  bridgeReady.clear();
+  bridgeRetried.clear();
   elements.columns.replaceChildren();
   updateChrome();
   renderTargets();
@@ -631,6 +861,12 @@ function closeAllPlatforms() {
 
 // ── Composer ───────────────────────────────────────────────────────────────
 
+function targetTabIds() {
+  const target = elements.target.value;
+  if (target === 'all') return allTabs().map((item) => item.tab.id);
+  return findTab(target) ? [target] : [];
+}
+
 function dispatchPrompt(submit) {
   const text = elements.prompt.value.trim();
   if (!text) {
@@ -639,16 +875,14 @@ function dispatchPrompt(submit) {
     return;
   }
 
-  const target = elements.target.value;
-  const ids = target === 'all' ? [...state.selected] : [target];
+  const ids = targetTabIds();
   let sent = 0;
 
   for (const id of ids) {
-    const column = columnElement(id);
-    const iframe = column?.querySelector('iframe');
+    const iframe = iframeForTab(id);
     if (!iframe?.contentWindow) continue;
 
-    setColumnStatus(id, 'sent', 'Waiting for the page…');
+    setTabStatus(id, 'sent', 'Waiting for the page…');
     try {
       iframe.contentWindow.postMessage(
         { source: 'llmchathub', type: submit ? 'LLMHUB_SEND' : 'LLMHUB_FILL', text },
@@ -656,7 +890,7 @@ function dispatchPrompt(submit) {
       );
       sent += 1;
     } catch {
-      setColumnStatus(id, 'error', 'Could not reach the frame');
+      setTabStatus(id, 'error', 'Could not reach the frame');
     }
   }
 
@@ -676,24 +910,45 @@ function dispatchPrompt(submit) {
   }
 }
 
+function dispatchNewThread() {
+  const ids = targetTabIds();
+  let count = 0;
+
+  for (const id of ids) {
+    const found = findTab(id);
+    const iframe = iframeForTab(id);
+    if (!found || !iframe) continue;
+    bridgeReady.delete(id);
+    bridgeRetried.delete(id);
+    setTabStatus(id, 'loading', 'Starting a new thread…');
+    iframe.src = found.platform.url;
+    count += 1;
+  }
+
+  if (!count) {
+    showToast('Open at least one platform first.');
+    return;
+  }
+  showToast(`Started a new thread in ${count} chat${count === 1 ? '' : 's'}.`);
+}
+
 function handleFrameMessage(event) {
   const data = event.data;
   if (!data || data.source !== 'llmchathub-frame') return;
 
-  for (const iframe of elements.columns.querySelectorAll('iframe')) {
+  for (const iframe of elements.columns.querySelectorAll('iframe.pane-frame')) {
     if (iframe.contentWindow !== event.source) continue;
-    const column = iframe.closest('.column');
-    if (!column) return;
-    const id = column.dataset.platformId;
+    const id = iframe.dataset.tabId;
+    if (!id) return;
     const action = data.action || 'send';
     bridgeReady.add(id);
 
     if (data.ok) {
-      setColumnStatus(id, action === 'LLMHUB_PING' ? 'ready' : 'ok', data.detail || 'Done');
+      setTabStatus(id, action === 'LLMHUB_PING' ? 'ready' : 'ok', data.detail || 'Done');
     } else {
-      setColumnStatus(id, 'error', data.detail || 'The page did not accept the prompt');
+      setTabStatus(id, 'error', data.detail || 'The page did not accept the prompt');
       if (action !== 'LLMHUB_PING') {
-        const platform = catalogById.get(id);
+        const platform = findTab(id)?.platform;
         showToast(`${platform?.name || 'Platform'}: ${data.detail || 'could not fill the prompt'}`);
       }
     }
@@ -710,10 +965,9 @@ function renderTargets() {
   const current = elements.target.value;
   elements.target.replaceChildren(new Option('All open platforms', 'all'));
 
-  for (const id of state.selected) {
-    const platform = catalogById.get(id);
-    if (!platform) continue;
-    elements.target.append(new Option(`${platform.name} — ${platform.vendor || ''}`, id));
+  for (const { tab, platform } of allTabs()) {
+    const label = `${platform.name}${platform.vendor ? ` — ${platform.vendor}` : ''}`;
+    elements.target.append(new Option(label, tab.id));
   }
 
   const stillThere = [...elements.target.options].some((option) => option.value === current);
@@ -721,12 +975,16 @@ function renderTargets() {
 }
 
 function updateChrome() {
-  const count = state.selected.length;
-  elements.workspaceSubtitle.textContent = `${count} platform${count === 1 ? '' : 's'} open`;
+  const count = allTabs().length;
+  const paneCount = state.panes.length;
+  const paneSuffix =
+    count > 0 ? ` · ${paneCount} pane${paneCount === 1 ? '' : 's'}` : '';
+  elements.workspaceSubtitle.textContent = `${count} platform${count === 1 ? '' : 's'} open${paneSuffix}`;
   elements.emptyState.classList.toggle('hidden', count > 0);
   elements.openAll.disabled = count === 0;
   elements.closeAll.disabled = count === 0;
   elements.fill.disabled = count === 0;
+  elements.newChat.disabled = count === 0;
   elements.send.disabled = count === 0;
 }
 
@@ -839,7 +1097,7 @@ function populateCountryOptions() {
 }
 
 function openSpaceDialog() {
-  if (!state.selected.length) {
+  if (!allTabs().length) {
     showToast('Open some platforms before saving a space.');
     return;
   }
@@ -857,7 +1115,7 @@ function saveSpace(event) {
   state.spaces.push({
     id: `space-${Date.now().toString(36)}`,
     name,
-    platformIds: [...state.selected],
+    platformIds: openPlatformIds(),
   });
   persist();
   renderSpaces();
@@ -906,9 +1164,16 @@ function bindEvents() {
   });
   elements.send.addEventListener('click', () => dispatchPrompt(true));
   elements.fill.addEventListener('click', () => dispatchPrompt(false));
+  elements.newChat.addEventListener('click', dispatchNewThread);
+
+  elements.tabSearch.addEventListener('input', () => renderTabOptions(elements.tabSearch.value));
+  elements.tabCancel.addEventListener('click', () => elements.tabDialog.close());
+  elements.tabDialog.addEventListener('click', (event) => {
+    if (event.target === elements.tabDialog) elements.tabDialog.close();
+  });
 
   elements.openAll.addEventListener('click', () => {
-    for (const id of state.selected) {
+    for (const id of openPlatformIds()) {
       const platform = catalogById.get(id);
       if (platform) chrome.tabs.create({ url: platform.url }).catch(() => {});
     }

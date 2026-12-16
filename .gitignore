@@ -1,3 +1,11 @@
-dist/
 node_modules/
+dist/
+release/
+*.zip
+
+# Editor / OS noise
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

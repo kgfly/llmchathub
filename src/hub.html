@@ -90,6 +90,7 @@
               placeholder="Ask every open AI the same question… (Ctrl/⌘ + Enter to send)"
             ></textarea>
             <div class="composer-actions">
+              <button class="secondary-button" id="new-chat" type="button" title="Start a fresh thread in every open AI">New</button>
               <button class="secondary-button" id="fill" type="button" title="Put the prompt into each platform without sending">Fill</button>
               <button class="primary-button" id="send" type="button">Send</button>
             </div>
@@ -127,6 +128,20 @@
           <button class="primary-button" type="submit">Add</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="tab-dialog">
+      <div class="tab-dialog-body">
+        <h2>Add tab to pane</h2>
+        <label class="tab-search">
+          <span aria-hidden="true">⌕</span>
+          <input id="tab-search" type="search" placeholder="Search platform, company or country" autocomplete="off" />
+        </label>
+        <div class="tab-options" id="tab-options"></div>
+        <div class="dialog-actions">
+          <button class="secondary-button" id="tab-cancel" type="button">Cancel</button>
+        </div>
+      </div>
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

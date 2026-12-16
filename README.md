@@ -111,9 +111,12 @@ extension:
    `manifest.json`).
 5. Pin **LLM Chat Hub** and click its toolbar icon. The hub opens in a new tab.
 
-To build a distributable archive, run `npm run build` and extract
-`dist/llmchathub-0.1.0.zip`, then load the extracted folder. Full build, packaging and
-troubleshooting instructions live in [docs/developer.md](docs/developer.md).
+To build a distributable archive, run `npm run package` and extract
+`release/llmchathub-<version>.zip`, then load the extracted folder. `npm run build` writes
+a fresh loadable extension tree to `dist/`, and `npm run check` runs the build and
+validation gate locally. Official releases and nightly builds are published by GitHub
+Actions; full build, packaging and release instructions live in
+[docs/developer.md](docs/developer.md).
 
 Requires Chrome or Edge 111+ (Manifest V3). Firefox needs a small manifest port; see the
 developer guide.
