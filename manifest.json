@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "LLM Chat Hub",
   "version": "0.1.0",
-  "description": "Open-source hub for ChatGPT, Claude, Gemini, DeepSeek, Qwen, Mistral and more — grouped by country.",
+  "description": "Open-source workspace that shows multiple AI chat websites side by side, grouped by country.",
   "minimum_chrome_version": "111",
   "icons": {
     "16": "assets/icon16.png",
