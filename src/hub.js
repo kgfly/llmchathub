@@ -50,7 +50,12 @@ const elements = {
   workspace: document.getElementById('workspace'),
   emptyState: document.getElementById('empty-state'),
   columns: document.getElementById('columns'),
-  target: document.getElementById('target'),
+  targetPicker: document.getElementById('target-picker'),
+  targetButton: document.getElementById('target-button'),
+  targetButtonLabel: document.getElementById('target-button-label'),
+  targetMenu: document.getElementById('target-menu'),
+  targetAll: document.getElementById('target-all'),
+  targetOptions: document.getElementById('target-options'),
   prompt: document.getElementById('prompt'),
   fill: document.getElementById('fill'),
   newChat: document.getElementById('new-chat'),
@@ -82,6 +87,8 @@ let toastTimer = null;
 const bridgeReady = new Set();
 const bridgeRetried = new Set();
 const collapsedCountries = new Set();
+// null means "all open platforms"; otherwise a set of selected tab ids.
+let targetSelection = null;
 
 init();
 
@@ -655,7 +662,7 @@ function syncPaneSelection(pane, column = paneElement(pane.id)) {
     tabElement.querySelector('.pane-tab-main')?.setAttribute('aria-selected', String(active));
   }
   for (const frame of column.querySelectorAll('iframe.pane-frame')) {
-    frame.classList.toggle('hidden', frame.dataset.tabId !== activeId);
+    frame.classList.toggle('is-inactive', frame.dataset.tabId !== activeId);
   }
 }
 
@@ -735,20 +742,11 @@ function openTabDialog(paneId) {
 }
 
 function renderTabOptions(query) {
-  const needle = query.trim().toLowerCase();
   elements.tabOptions.replaceChildren();
 
-  const matches = catalog.filter((platform) => {
-    if (!needle) return true;
-    const country = countryFor(platform);
-    return [platform.name, platform.vendor, country.name, country.code]
-      .filter(Boolean)
-      .join(' ')
-      .toLowerCase()
-      .includes(needle);
-  });
+  const groups = groupPlatforms(catalog, query);
 
-  if (!matches.length) {
+  if (!groups.length) {
     const empty = document.createElement('p');
     empty.className = 'list-empty';
     empty.textContent = 'No platform matches that search.';
@@ -756,36 +754,53 @@ function renderTabOptions(query) {
     return;
   }
 
-  for (const platform of matches) {
-    const option = document.createElement('button');
-    option.type = 'button';
-    option.className = 'tab-option';
-    option.addEventListener('click', () => {
-      if (tabDialogPaneId) addPlatformToPane(tabDialogPaneId, platform.id);
-      elements.tabDialog.close();
-    });
-
-    const avatar = document.createElement('span');
-    avatar.className = 'platform-avatar';
-    avatar.style.setProperty('--brand', platform.color || '#64748b');
-    avatar.textContent = initials(platform.name);
-
-    const meta = document.createElement('span');
-    meta.className = 'platform-meta';
-    const name = document.createElement('span');
-    name.className = 'platform-name';
-    name.textContent = platform.name;
-    const vendor = document.createElement('span');
-    vendor.className = 'platform-vendor';
-    vendor.textContent = platform.vendor || hostnameOf(platform.url);
-    meta.append(name, vendor);
+  for (const group of groups) {
+    const header = document.createElement('div');
+    header.className = 'tab-country';
+    header.setAttribute('role', 'presentation');
 
     const flag = document.createElement('span');
-    flag.className = 'tab-option-flag';
-    flag.textContent = countryFlag(countryFor(platform));
+    flag.className = 'country-flag';
+    flag.textContent = countryFlag(group);
 
-    option.append(avatar, meta, flag);
-    elements.tabOptions.append(option);
+    const name = document.createElement('span');
+    name.className = 'country-name';
+    name.textContent = group.name;
+
+    const count = document.createElement('span');
+    count.className = 'country-count';
+    count.textContent = String(group.platforms.length);
+
+    header.append(flag, name, count);
+    elements.tabOptions.append(header);
+
+    for (const platform of group.platforms) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'tab-option';
+      option.addEventListener('click', () => {
+        if (tabDialogPaneId) addPlatformToPane(tabDialogPaneId, platform.id);
+        elements.tabDialog.close();
+      });
+
+      const avatar = document.createElement('span');
+      avatar.className = 'platform-avatar';
+      avatar.style.setProperty('--brand', platform.color || '#64748b');
+      avatar.textContent = initials(platform.name);
+
+      const meta = document.createElement('span');
+      meta.className = 'platform-meta';
+      const name = document.createElement('span');
+      name.className = 'platform-name';
+      name.textContent = platform.name;
+      const vendor = document.createElement('span');
+      vendor.className = 'platform-vendor';
+      vendor.textContent = platform.vendor || hostnameOf(platform.url);
+      meta.append(name, vendor);
+
+      option.append(avatar, meta);
+      elements.tabOptions.append(option);
+    }
   }
 }
 
@@ -862,9 +877,9 @@ function closeAllPlatforms() {
 // ── Composer ───────────────────────────────────────────────────────────────
 
 function targetTabIds() {
-  const target = elements.target.value;
-  if (target === 'all') return allTabs().map((item) => item.tab.id);
-  return findTab(target) ? [target] : [];
+  const open = allTabs();
+  if (targetSelection === null) return open.map((item) => item.tab.id);
+  return open.filter((item) => targetSelection.has(item.tab.id)).map((item) => item.tab.id);
 }
 
 function dispatchPrompt(submit) {
@@ -876,6 +891,14 @@ function dispatchPrompt(submit) {
   }
 
   const ids = targetTabIds();
+  if (!allTabs().length) {
+    showToast('Open at least one platform first.');
+    return;
+  }
+  if (!ids.length) {
+    showToast('Select at least one platform in Send to.');
+    return;
+  }
   let sent = 0;
 
   for (const id of ids) {
@@ -895,7 +918,7 @@ function dispatchPrompt(submit) {
   }
 
   if (!sent) {
-    showToast('Open at least one platform first.');
+    showToast('Could not reach any selected platform.');
     return;
   }
 
@@ -912,6 +935,14 @@ function dispatchPrompt(submit) {
 
 function dispatchNewThread() {
   const ids = targetTabIds();
+  if (!allTabs().length) {
+    showToast('Open at least one platform first.');
+    return;
+  }
+  if (!ids.length) {
+    showToast('Select at least one platform in Send to.');
+    return;
+  }
   let count = 0;
 
   for (const id of ids) {
@@ -962,16 +993,86 @@ function autoGrow() {
 }
 
 function renderTargets() {
-  const current = elements.target.value;
-  elements.target.replaceChildren(new Option('All open platforms', 'all'));
+  const open = allTabs();
+  const openIds = new Set(open.map((item) => item.tab.id));
 
-  for (const { tab, platform } of allTabs()) {
-    const label = `${platform.name}${platform.vendor ? ` — ${platform.vendor}` : ''}`;
-    elements.target.append(new Option(label, tab.id));
+  if (targetSelection !== null) {
+    targetSelection = new Set([...targetSelection].filter((id) => openIds.has(id)));
+    if (targetSelection.size === openIds.size) targetSelection = null;
   }
 
-  const stillThere = [...elements.target.options].some((option) => option.value === current);
-  elements.target.value = stillThere ? current : 'all';
+  const platformCounts = new Map();
+  for (const { platform } of open) {
+    platformCounts.set(platform.id, (platformCounts.get(platform.id) || 0) + 1);
+  }
+
+  elements.targetOptions.replaceChildren();
+
+  for (const { paneIndex, tab, platform } of open) {
+    const option = document.createElement('label');
+    option.className = 'target-option';
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.dataset.tabId = tab.id;
+    input.checked = targetSelection === null || targetSelection.has(tab.id);
+    input.addEventListener('change', () => toggleTargetTab(tab.id, input.checked));
+
+    const avatar = document.createElement('span');
+    avatar.className = 'platform-avatar';
+    avatar.style.setProperty('--brand', platform.color || '#64748b');
+    avatar.textContent = initials(platform.name);
+
+    const meta = document.createElement('span');
+    meta.className = 'platform-meta';
+
+    const name = document.createElement('span');
+    name.className = 'platform-name';
+    name.textContent = platform.name;
+
+    const detail = document.createElement('span');
+    detail.className = 'platform-vendor';
+    const showPane = state.panes.length > 1 || (platformCounts.get(platform.id) || 0) > 1;
+    detail.textContent = [platform.vendor || hostnameOf(platform.url), showPane ? `Pane ${paneIndex + 1}` : '']
+      .filter(Boolean)
+      .join(' · ');
+
+    meta.append(name, detail);
+    option.append(input, avatar, meta);
+    elements.targetOptions.append(option);
+  }
+
+  const selectedCount = targetSelection === null ? open.length : targetSelection.size;
+  elements.targetAll.checked = targetSelection === null;
+  elements.targetAll.indeterminate =
+    targetSelection !== null && selectedCount > 0 && selectedCount < open.length;
+  updateTargetLabel(open);
+}
+
+function updateTargetLabel(open = allTabs()) {
+  if (targetSelection === null) {
+    elements.targetButtonLabel.textContent = 'All open platforms';
+  } else {
+    const selected = open.filter((item) => targetSelection.has(item.tab.id));
+    if (!selected.length) elements.targetButtonLabel.textContent = 'No platforms selected';
+    else if (selected.length === 1) elements.targetButtonLabel.textContent = selected[0].platform.name;
+    else elements.targetButtonLabel.textContent = `${selected.length} platforms selected`;
+  }
+  elements.targetButton.title = elements.targetButtonLabel.textContent;
+}
+
+function toggleTargetTab(tabId, checked) {
+  const openIds = allTabs().map((item) => item.tab.id);
+  if (targetSelection === null) targetSelection = new Set(openIds);
+  if (checked) targetSelection.add(tabId);
+  else targetSelection.delete(tabId);
+  if (targetSelection.size === openIds.length) targetSelection = null;
+  renderTargets();
+}
+
+function setTargetMenuOpen(open) {
+  elements.targetMenu.hidden = !open;
+  elements.targetButton.setAttribute('aria-expanded', String(open));
 }
 
 function updateChrome() {
@@ -983,6 +1084,8 @@ function updateChrome() {
   elements.emptyState.classList.toggle('hidden', count > 0);
   elements.openAll.disabled = count === 0;
   elements.closeAll.disabled = count === 0;
+  elements.targetButton.disabled = count === 0;
+  if (count === 0) setTargetMenuOpen(false);
   elements.fill.disabled = count === 0;
   elements.newChat.disabled = count === 0;
   elements.send.disabled = count === 0;
@@ -1165,6 +1268,23 @@ function bindEvents() {
   elements.send.addEventListener('click', () => dispatchPrompt(true));
   elements.fill.addEventListener('click', () => dispatchPrompt(false));
   elements.newChat.addEventListener('click', dispatchNewThread);
+
+  elements.targetButton.addEventListener('click', () => {
+    setTargetMenuOpen(elements.targetMenu.hidden);
+  });
+  elements.targetAll.addEventListener('change', () => {
+    targetSelection = elements.targetAll.checked ? null : new Set();
+    renderTargets();
+  });
+  elements.targetPicker.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      setTargetMenuOpen(false);
+      elements.targetButton.focus();
+    }
+  });
+  document.addEventListener('mousedown', (event) => {
+    if (!elements.targetPicker.contains(event.target)) setTargetMenuOpen(false);
+  });
 
   elements.tabSearch.addEventListener('input', () => renderTabOptions(elements.tabSearch.value));
   elements.tabCancel.addEventListener('click', () => elements.tabDialog.close());

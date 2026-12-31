@@ -51,6 +51,30 @@
             <strong id="workspace-title">Workspace</strong>
             <span id="workspace-subtitle">0 platforms open</span>
           </div>
+          <div class="composer-target" id="target-picker">
+            <span class="composer-target__label" id="target-label">Send to</span>
+            <div class="target-control">
+              <button
+                class="target-button"
+                id="target-button"
+                type="button"
+                aria-haspopup="true"
+                aria-expanded="false"
+                aria-controls="target-menu"
+                aria-labelledby="target-label target-button-label"
+              >
+                <span id="target-button-label">All open platforms</span>
+                <span class="target-button__caret" aria-hidden="true">▾</span>
+              </button>
+              <div class="target-menu" id="target-menu" role="group" aria-labelledby="target-label" hidden>
+                <label class="target-option target-option--all">
+                  <input type="checkbox" id="target-all" />
+                  <span>All open platforms</span>
+                </label>
+                <div class="target-options" id="target-options"></div>
+              </div>
+            </div>
+          </div>
           <div class="toolbar-actions">
             <button class="secondary-button" id="open-all" type="button">Open all in tabs</button>
             <button class="secondary-button" id="close-all" type="button">Close all</button>
@@ -77,12 +101,6 @@
         </section>
 
         <footer class="composer">
-          <div class="composer-target">
-            <label for="target">Send to</label>
-            <select id="target">
-              <option value="all">All open platforms</option>
-            </select>
-          </div>
           <div class="composer-input">
             <textarea
               id="prompt"

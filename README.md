@@ -23,7 +23,7 @@ time. No API keys, no hub account, and no telemetry.
 - **Side by side.** Open as many platforms as you like as resizable columns. Reorder your
   attention, not your tabs.
 - **Ask together.** Use the shared composer to fill or send one prompt to every open
-  platform, or target a single platform.
+  platform, or pick any combination of open tabs in the **Send to** menu.
 - **Spaces.** Save the current set of platforms as a named space for writing, research or
   everyday use, and reopen it later.
 - **Bring your own sites.** Add any AI chat website as a custom platform with a name,
@@ -127,7 +127,8 @@ developer guide.
    open on first run to show the idea.
 2. Sign in on each platform the first time. Sessions stay inside their own frames.
 3. Type a question in the composer and press **Send** to deliver it to all open platforms,
-   or choose one target in the **Send to** menu. **Fill** inserts the text without sending.
+   or select one or more targets in the **Send to** menu. **Fill** inserts the text without
+   sending.
 4. Save the current arrangement as a **space** so you can return to it later.
 5. Use **Add custom platform** for anything missing, and set the country so it lands in the
    right group.
@@ -170,6 +171,11 @@ scripts/build.mjs  dependency-free packager
 
 See [docs/developer.md](docs/developer.md) for architecture, build/install steps, how to
 add a platform or country, and debugging tips. There is no automated test suite yet.
+
+Releases are driven by `vX.Y.Z` tags: the GitHub `Release` action writes the tag version
+into the manifest, builds and validates the zip, publishes the GitHub Release, and submits
+the same zip to the Chrome Web Store when the store credentials are configured. See
+[docs/software-publish.md](docs/software-publish.md) for the detailed setup steps.
 
 ## License
 
