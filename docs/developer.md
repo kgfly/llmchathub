@@ -95,8 +95,10 @@ web-platform features.
 | `scripts/validate.mjs` | Validates the built MV3 extension in `dist/`. |
 | `scripts/package.mjs` | Packs `dist/` into `release/llmchathub-<version>.zip`. |
 | `scripts/set-version.mjs` | Writes a release version into `package.json` and `manifest.json`. |
+| `scripts/publish-store.mjs` | Uploads the release zip to the Chrome Web Store API v2 and submits it for review. |
 | `scripts/lib/` | Dependency-free ZIP writer and file helpers. |
-| `assets/` | Logo (SVG) and extension icons (PNG). |
+| `assets/` | Logo (SVG), extension icons (PNG), store screenshots and promo tile. |
+| `docs/software-publish.md` | Chrome Web Store item setup, API credentials, and automated release publishing. |
 | `dist/` | Generated loadable extension tree and local zip (git-ignored). |
 | `release/` | Generated release zips (git-ignored). |
 | `.github/workflows/` | PR, shared package, nightly and release workflows. |
@@ -326,17 +328,52 @@ environment-dependent). Before a release, check:
   dispatched manually. It takes the version from the tag, writes it into `package.json`
   and `manifest.json` for the build, publishes `llmchathub-<version>.zip` plus
   `SHA256SUMS.txt`, and records GitHub build provenance. A manual run can create the tag
-  when it does not exist yet; the tag is created only after the build passes.
+  when it does not exist yet; the tag is created only after the build passes. After the
+  GitHub Release is created, the `store` job uploads that same zip to the Chrome Web Store
+  and submits it for review when the `CWS_*` credentials are configured; without them it
+  skips with a notice.
+
+## Publishing to the Chrome Web Store
+
+The full walkthrough — one-time store item creation, store listing and permission
+justifications, Chrome Web Store API credentials, release tagging, version rules, manual
+fallback, and troubleshooting — is in [docs/software-publish.md](software-publish.md).
+
+The credential setup follows `markdown-marp-reader`'s service-account solution: store
+credentials live only in GitHub Actions secrets, so releasing needs no local key file or
+environment file on any machine. Set `CWS_SERVICE_ACCOUNT_JSON` and `CWS_PUBLISHER_ID` as
+secrets, and `CWS_ITEM_ID` as a repository variable.
+
+The short version after the one-time setup:
+
+```sh
+git tag -a v0.2.0 -m "v0.2.0"
+git push origin v0.2.0
+```
+
+The `Release` workflow uses `v0.2.0` as the manifest version, builds and validates the
+extension, creates the GitHub Release, and submits the same zip to the Chrome Web Store.
+
+No local tools are needed to release: trigger **Actions → Release → Run workflow** from
+any browser, or push a tag from any clone. Optional local helpers:
+
+```sh
+npm run store:status
+npm run store:publish -- --dry-run
+```
 
 ## Release checklist
 
-1. Update `version` in `manifest.json` and `package.json` (optional for a manual Release
-   dispatch, which derives the version from the tag).
-2. Update the README if the catalog changed.
-3. Run `npm run check` and `npm run package -- --skip-build`.
-4. Load the extracted archive as an unpacked extension and run the smoke checklist.
-5. Push a `vX.Y.Z` tag or run the **Release** workflow manually. Verify the published
-   asset with `gh attestation verify llmchathub-<version>.zip -R kgfly/llmchathub`.
+1. Update the README if the catalog or user-facing behavior changed.
+2. Run `npm run check`.
+3. Load the extracted archive as an unpacked extension and run the smoke checklist when
+   the change affects the UI.
+4. Push a `vX.Y.Z` tag or run the **Release** workflow manually. The tag version is
+   authoritative; `package.json` and `manifest.json` are rewritten during the build.
+5. Verify the published asset with
+   `gh attestation verify llmchathub-<version>.zip -R kgfly/llmchathub`.
+6. Check the `store` job summary for the Chrome Web Store submission state (or the manual
+   upload checklist when credentials are not configured).
 
 ## License
 
