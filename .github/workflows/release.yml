@@ -185,7 +185,11 @@ jobs:
           body: |
             ## Install
 
-            Download `llmchathub-${{ needs.meta.outputs.version }}.zip`,
+            **Chrome Web Store (recommended, installs updates automatically):**
+            <https://chromewebstore.google.com/detail/llm-chat-hub/bgojgmagakclkmamkgkbcpihfnfjlakp>
+
+            Or install the zip from this release:
+            download `llmchathub-${{ needs.meta.outputs.version }}.zip`,
             extract it into a folder you will keep, then open
             `chrome://extensions` → enable **Developer mode** → **Load unpacked**
             and select that folder. Chrome needs a folder, not a zip.
@@ -255,7 +259,6 @@ jobs:
         env:
           SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
           PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID || vars.CWS_PUBLISHER_ID }}
-          ITEM_ID: ${{ vars.CWS_ITEM_ID }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
@@ -277,10 +280,6 @@ jobs:
             echo "::error::Store credentials are set but CWS_PUBLISHER_ID is missing."
             exit 1
           fi
-          if [ -z "$ITEM_ID" ]; then
-            echo "::error::Store credentials are set but CWS_ITEM_ID is missing. Create the store item once by hand, then set the CWS_ITEM_ID repository variable to its extension ID."
-            exit 1
-          fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Upload and submit
@@ -288,7 +287,6 @@ jobs:
         env:
           CWS_SERVICE_ACCOUNT_JSON: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
           CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID || vars.CWS_PUBLISHER_ID }}
-          CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: node scripts/publish-store.mjs --zip "release/llmchathub-${VERSION}.zip"
 
@@ -297,7 +295,6 @@ jobs:
         env:
           CWS_SERVICE_ACCOUNT_JSON: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
           CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID || vars.CWS_PUBLISHER_ID }}
-          CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
         run: |
           set +e
           {
