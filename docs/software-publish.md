@@ -97,21 +97,22 @@ box and from the GitHub web UI.
    as `llmchathub-cws`; no IAM roles are needed.
 4. Open the service account → **Keys → Add key → Create new key → JSON** and download the
    key file. Treat it as a password.
-5. In the Chrome Web Store Developer Dashboard, open the publisher account settings
-   (**Account**) and add the service account's e-mail address (`client_email` in the JSON)
-   as an authorized account. Only one service account can be attached to a publisher.
-6. Store the key JSON as a GitHub secret, plus the publisher ID and item ID. Use either
+5. In the Chrome Web Store Developer Dashboard, open **Settings** (or **Profile** in the
+   newer sidebar layout) and add the service account's e-mail address (`client_email` in
+   the JSON) in the **Service account** section. Only one service account can be attached
+   to a publisher; reuse it for every extension under that publisher.
+6. Store only two repository secrets: the service-account JSON and the publisher ID. Use
    the GitHub web UI (**Settings → Secrets and variables → Actions → New repository
    secret**) or the commands below:
 
    ```sh
    gh secret set CWS_SERVICE_ACCOUNT_JSON < service-account.json
    gh secret set CWS_PUBLISHER_ID --body "<publisher-id>"
-   gh variable set CWS_ITEM_ID --body "<extension-id>"
    ```
 
-   `CWS_ITEM_ID` is the extension ID from the Dashboard item; unlike `markdown-marp-reader`
-   (which hardcodes its store ID), `llmchathub` reads it from this variable.
+   The extension ID (`bgojgmagakclkmamkgkbcpihfnfjlakp`) is hardcoded in
+   `scripts/publish-store.mjs` as `DEFAULT_ITEM_ID`, like `markdown-marp-reader`; no
+   `CWS_ITEM_ID` variable is needed.
 7. Delete the local JSON file after uploading it to GitHub. If it leaks, delete the key in
    Google Cloud and create a new one.
 
@@ -126,8 +127,8 @@ gh secret list
 gh variable list
 ```
 
-You should see `CWS_SERVICE_ACCOUNT_JSON` and `CWS_PUBLISHER_ID` as secrets, and
-`CWS_ITEM_ID` as a variable. Never commit credentials or key files to the repository.
+You should see `CWS_SERVICE_ACCOUNT_JSON` and `CWS_PUBLISHER_ID` as secrets. No
+repository variables are needed. Never commit credentials or key files to the repository.
 
 ## 3. Cut a release
 
@@ -174,8 +175,8 @@ The workflow then:
 
 If `CWS_SERVICE_ACCOUNT_JSON` is not configured, the `store` job prints a notice and adds
 a manual-upload checklist to the job summary. The release itself still succeeds. If the
-service-account secret is present but `CWS_PUBLISHER_ID` or `CWS_ITEM_ID` is missing, the
-job fails loudly so the misconfiguration is fixed.
+service-account secret is present but `CWS_PUBLISHER_ID` is missing, the job fails loudly
+so the misconfiguration is fixed.
 
 ## 4. Version rules
 
@@ -211,7 +212,6 @@ same service-account credential the workflow uses:
 ```sh
 export CWS_SERVICE_ACCOUNT_JSON="<path-or-json>"
 export CWS_PUBLISHER_ID="<publisher-id>"
-export CWS_ITEM_ID="<extension-id>"
 npm run store:status
 npm run store:publish -- --dry-run
 npm run store:publish -- --zip release/llmchathub-0.2.0.zip
@@ -252,7 +252,7 @@ Before the first public release, verify:
 | Symptom | Fix |
 | --- | --- |
 | `store` job notices it is skipping | `CWS_SERVICE_ACCOUNT_JSON` is missing from the repository secrets. Add it and rerun the release workflow for the same tag. |
-| `401` / `403` from the Web Store API | Enable the Chrome Web Store API in the right Google Cloud project; add the service account e-mail to the Developer Dashboard; check `CWS_PUBLISHER_ID` and `CWS_ITEM_ID`. |
+| `401` / `403` from the Web Store API | Enable the Chrome Web Store API in the right Google Cloud project; add the service account e-mail to the Developer Dashboard; check `CWS_PUBLISHER_ID`. |
 | Service account token fails | Recreate the JSON key and re-upload `CWS_SERVICE_ACCOUNT_JSON`; make sure the key is for the service account attached to the publisher. |
 | `the uploaded package is X but package.json says Y` | The tag version and built zip version disagree. Check that `package.yml` received the tag version and the artifact was not replaced. |
 | Upload rejected because version already exists | Create a new higher tag (for example `v0.2.1`); the store does not accept duplicate versions. |

@@ -15,8 +15,7 @@
  *     CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN
  *     CWS_PUBLISHER_ID
  *
- *   CWS_ITEM_ID is required: the extension ID from its Developer Dashboard URL
- *   (after the first manual upload creates the store item).
+ *   CWS_ITEM_ID is optional; it defaults to this extension's store ID.
  *
  * Usage:
  *   node scripts/publish-store.mjs [--status] [--zip <file>] [--skip-review]
@@ -38,9 +37,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'https://chromewebstore.googleapis.com';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/chromewebstore';
-function itemStoreUrl(itemId) {
-  return `https://chromewebstore.google.com/detail/${itemId}`;
-}
+const DEFAULT_ITEM_ID = 'bgojgmagakclkmamkgkbcpihfnfjlakp';
+const STORE_URL = `https://chromewebstore.google.com/detail/llm-chat-hub/${DEFAULT_ITEM_ID}`;
 
 class StoreError extends Error {
   constructor(message, { status, details } = {}) {
@@ -155,12 +153,7 @@ function itemName(env) {
       'CWS_PUBLISHER_ID is missing (Developer Dashboard → Publisher → Settings)',
     );
   }
-  if (!env.CWS_ITEM_ID) {
-    throw new StoreError(
-      'CWS_ITEM_ID is missing (Developer Dashboard → open the item → copy the extension ID from the URL)',
-    );
-  }
-  return `publishers/${env.CWS_PUBLISHER_ID}/items/${env.CWS_ITEM_ID}`;
+  return `publishers/${env.CWS_PUBLISHER_ID}/items/${env.CWS_ITEM_ID || DEFAULT_ITEM_ID}`;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -253,7 +246,6 @@ async function resolveZip(explicit, version) {
 export async function publishToStore(options = {}, env = process.env) {
   const token = await accessToken(env);
   const name = itemName(env);
-  const storeUrl = itemStoreUrl(env.CWS_ITEM_ID);
   const status = await fetchStatus(name, token);
 
   if (options.status) {
@@ -281,7 +273,7 @@ export async function publishToStore(options = {}, env = process.env) {
     summary(
       `:white_check_mark: ${version} is already live on the store — nothing to upload.`,
     );
-    return { action: 'skipped', reason: 'already-published', version, url: storeUrl };
+    return { action: 'skipped', reason: 'already-published', version, url: STORE_URL };
   }
   if (!options.force && submitted === version) {
     console.log(
@@ -291,7 +283,7 @@ export async function publishToStore(options = {}, env = process.env) {
       `:hourglass_flowing_sand: ${version} is already submitted ` +
         `(${submittedState || 'pending'}) — no new upload.`,
     );
-    return { action: 'skipped', reason: 'already-submitted', version, url: storeUrl };
+    return { action: 'skipped', reason: 'already-submitted', version, url: STORE_URL };
   }
 
   const zipPath = await resolveZip(options.zip, version);
@@ -340,7 +332,7 @@ export async function publishToStore(options = {}, env = process.env) {
     if (error instanceof StoreError && /review|pending|already/i.test(error.message)) {
       console.warn(`::warning::publish not accepted: ${error.message}`);
       summary(`:warning: publish not accepted: ${error.message}`);
-      return { action: 'skipped', reason: 'publish-rejected', version, url: storeUrl };
+      return { action: 'skipped', reason: 'publish-rejected', version, url: STORE_URL };
     }
     throw error;
   }
@@ -351,13 +343,13 @@ export async function publishToStore(options = {}, env = process.env) {
   for (const warning of warnings) console.warn(`::warning::${warning}`);
 
   console.log(`Submitted ${version} — state ${submission.state || 'unknown'}`);
-  console.log(`Store page: ${storeUrl}`);
+  console.log(`Store page: ${STORE_URL}`);
   summary(
     [
       `:rocket: Submitted **${version}** to the Chrome Web Store`,
       '',
       `- state: \`${submission.state || 'unknown'}\``,
-      `- store: ${storeUrl}`,
+      `- store: ${STORE_URL}`,
       warnings.length ? `- warnings: ${warnings.join('; ')}` : '',
     ]
       .filter(Boolean)

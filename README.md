@@ -101,8 +101,10 @@ time. No API keys, no hub account, and no telemetry.
 
 ## Install
 
-The extension is not published to a store yet. Load it as an unpacked Chrome/Edge
-extension:
+**Chrome Web Store (recommended, installs updates automatically):**
+<https://chromewebstore.google.com/detail/llm-chat-hub/bgojgmagakclkmamkgkbcpihfnfjlakp>
+
+Or load it as an unpacked Chrome/Edge extension:
 
 1. Download or clone this repository.
 2. Open `chrome://extensions` (or `edge://extensions`).

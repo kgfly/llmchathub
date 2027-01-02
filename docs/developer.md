@@ -342,7 +342,7 @@ fallback, and troubleshooting — is in [docs/software-publish.md](software-publ
 The credential setup follows `markdown-marp-reader`'s service-account solution: store
 credentials live only in GitHub Actions secrets, so releasing needs no local key file or
 environment file on any machine. Set `CWS_SERVICE_ACCOUNT_JSON` and `CWS_PUBLISHER_ID` as
-secrets, and `CWS_ITEM_ID` as a repository variable.
+secrets; the extension ID is hardcoded in `scripts/publish-store.mjs`.
 
 The short version after the one-time setup:
 
